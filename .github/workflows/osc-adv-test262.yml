@@ -1,0 +1,79 @@
+# Fork-only: runs the Test262 String and RegExp folders in both modes on two refs and
+# prints how each differs from the baseline that ref commits.
+name: OSC adv Test262 String and RegExp
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: 'Head commit SHA'
+        required: true
+        type: string
+      base_ref:
+        description: 'Base commit SHA'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  test262:
+    name: test262 ${{ matrix.side }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [base, head]
+    env:
+      TARGET: ${{ matrix.side == 'head' && inputs.target_ref || inputs.base_ref }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ env.TARGET }}
+        persist-credentials: false
+    - name: Provenance
+      shell: bash
+      run: |
+        echo "tested_target_ref=$TARGET"
+        printf 'checked-out SHA: %s\n' "$(git rev-parse HEAD)"
+    - name: Setup .NET
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      with:
+        global-json-file: global.json
+    - name: Fetch Test262
+      run: git submodule update --init --depth 1 external/test262
+    - name: Narrow the subset
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        import json
+        p = 'tests/conformance/SharpTS.Test262/config/subset.json'
+        c = json.load(open(p))
+        c['folders'] = ['test/built-ins/RegExp', 'test/built-ins/String']
+        json.dump(c, open(p, 'w'), indent=2)
+        PY
+    - name: Run both modes
+      shell: bash
+      run: |
+        dotnet build tests/conformance/SharpTS.Test262.Worker/SharpTS.Test262.Worker.csproj --configuration Release
+        SHARPTS_TEST262_UPDATE_BASELINE=1 dotnet test tests/conformance/SharpTS.Test262/SharpTS.Test262.csproj --configuration Release --verbosity normal
+    - name: Compare with the committed baseline
+      if: always()
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        import subprocess
+        def rows(t):
+            return {l.split(' ')[0]: l.split(' ')[1] for l in t.splitlines()
+                    if l.startswith(('test/built-ins/RegExp/', 'test/built-ins/String/'))}
+        for m in ('interpreted', 'compiled'):
+            p = f'tests/conformance/SharpTS.Test262/baselines/{m}.txt'
+            old = rows(subprocess.check_output(['git', 'show', f'HEAD:{p}'], text=True))
+            new = rows(open(p).read())
+            print(f'T262 {m}: {len(new)} rows run, {len(old)} committed')
+            for k in sorted(old.keys() | new.keys()):
+                if old.get(k) != new.get(k):
+                    print(f'T262 {m} DIFF {k}: {old.get(k)} -> {new.get(k)}')
+        PY

@@ -1,0 +1,65 @@
+# Fork-only: runs one BenchmarkDotNet filter on two refs, in turn on one runner (base, head, base, head).
+name: OSC adv benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: 'Head commit SHA'
+        required: true
+        type: string
+      base_ref:
+        description: 'Base commit SHA'
+        required: true
+        type: string
+      filter:
+        description: 'BenchmarkDotNet filter'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: bench
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      HEAD_REF: ${{ inputs.target_ref }}
+      BASE_REF: ${{ inputs.base_ref }}
+      FILTER: ${{ inputs.filter }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ inputs.target_ref }}
+        path: head
+        persist-credentials: false
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ inputs.base_ref }}
+        path: base
+        persist-credentials: false
+    - name: Provenance
+      shell: bash
+      run: |
+        echo "tested_target_ref=$HEAD_REF"
+        printf 'checked-out SHA: %s\n' "$(git -C head rev-parse HEAD)"
+        printf 'base SHA: %s\n' "$(git -C base rev-parse HEAD)"
+    - name: Setup .NET
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      with:
+        global-json-file: head/global.json
+    - name: Build both
+      shell: bash
+      run: |
+        for side in base head; do
+          (cd $side && dotnet build benchmarks/micro/SharpTS.Microbenchmarks/SharpTS.Microbenchmarks.csproj --configuration Release)
+        done
+    - name: Measure in turn
+      shell: bash
+      run: |
+        for round in 1 2; do for side in base head; do
+          (cd $side && dotnet run --no-build -c Release --project benchmarks/micro/SharpTS.Microbenchmarks -- --filter "$FILTER" --job Short > "$GITHUB_WORKSPACE/$side-$round.log" 2>&1) || { tail -60 "$side-$round.log"; exit 1; }
+          echo "BENCH $side round $round"; grep '^|' "$side-$round.log"
+        done; done

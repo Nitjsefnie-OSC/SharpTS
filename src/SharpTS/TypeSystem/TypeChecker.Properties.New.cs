@@ -263,7 +263,7 @@ public partial class TypeChecker
                 var declaredRegExp = _globalDeclarationEnvironment?.GetTypeBinding("RegExp");
                 if (!IsTypeOfKind(patternType, t => t is TypeInfo.String or TypeInfo.StringLiteral
                     or TypeInfo.RegExp or TypeInfo.Undefined or TypeInfo.Null
-                    || ReferenceEquals(RefreshCompletedInterfaceBinding(t), declaredRegExp)))
+                    || ReferenceEquals(t, declaredRegExp)))
                 {
                     throw new TypeCheckException($" RegExp pattern must be a string or a RegExp, got '{patternType}'.", tsCode: "TS2345");
                 }

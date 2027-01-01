@@ -12,8 +12,6 @@ public partial class RuntimeEmitter
         MethodBuilder GetIndex,
         MethodBuilder GetProperty,
         EmittedNumericCoercionRuntime NumericCoercion,
-        EmittedObjectStorageRuntime ObjectStorage,
-        MethodBuilder SetProperty,
         MethodBuilder SetPropertyStrict,
         EmittedStringCoercionRuntime StringCoercion,
         EmittedSymbolRuntime Symbols,
@@ -131,7 +129,7 @@ public partial class RuntimeEmitter
         il.Emit(OpCodes.Ldstr, "lastIndex");
         il.Emit(OpCodes.Call, inputs.GetProperty);
         EmitToLength(il, inputs.NumericCoercion, lastIndex);
-        EmitSetMatcherLastIndex(il, regExp, inputs, matcher, lastIndex);
+        EmitSetMatcherLastIndex(il, inputs, matcher, lastIndex);
 
         // Return a lazy iterator, so that each next() calls the matcher's exec once.
         il.Emit(OpCodes.Ldloc, matcher);
@@ -275,7 +273,7 @@ public partial class RuntimeEmitter
         il.Emit(OpCodes.Add);
         il.Emit(OpCodes.Stloc, lastIndex);
         il.MarkLabel(advanced);
-        EmitSetMatcherLastIndex(il, regExp, inputs, matcher, lastIndex);
+        EmitSetMatcherLastIndex(il, inputs, matcher, lastIndex);
 
         il.MarkLabel(returnMatch);
         il.Emit(OpCodes.Ldarg_0);
@@ -331,42 +329,19 @@ public partial class RuntimeEmitter
         il.MarkLabel(done);
     }
 
-    /// <summary>
-    /// Emits Set(matcher, "lastIndex", lastIndex, true). The strict write would shadow a
-    /// native RegExp's typed slot with a descriptor that exec does not read, so that
-    /// receiver takes the writability check and the ordinary write.
-    /// </summary>
+    /// <summary>Emits Set(matcher, "lastIndex", lastIndex, true).</summary>
     private void EmitSetMatcherLastIndex(
         ILGenerator il,
-        EmittedRegExpImplementation regExp,
         RegExpSymbolMatchAllProtocolInputs inputs,
         LocalBuilder matcher,
         LocalBuilder lastIndex
     )
     {
-        var ordinary = il.DefineLabel();
-        var written = il.DefineLabel();
         il.Emit(OpCodes.Ldloc, matcher);
-        il.Emit(OpCodes.Isinst, regExp.Type);
-        il.Emit(OpCodes.Brfalse, ordinary);
-        EmitStrictWritableCheck(il,
-            new StrictWritableCheckInputs(inputs.CreateException, inputs.DescriptorStorage, inputs.ObjectStorage, inputs.TSTypeErrorCtor),
-            matcher, "lastIndex");
-        EmitLoadWrite();
-        il.Emit(OpCodes.Call, inputs.SetProperty);
-        il.Emit(OpCodes.Br, written);
-        il.MarkLabel(ordinary);
-        EmitLoadWrite();
+        il.Emit(OpCodes.Ldstr, "lastIndex");
+        il.Emit(OpCodes.Ldloc, lastIndex);
+        il.Emit(OpCodes.Box, _types.Double);
         il.Emit(OpCodes.Ldc_I4_1);
         il.Emit(OpCodes.Call, inputs.SetPropertyStrict);
-        il.MarkLabel(written);
-
-        void EmitLoadWrite()
-        {
-            il.Emit(OpCodes.Ldloc, matcher);
-            il.Emit(OpCodes.Ldstr, "lastIndex");
-            il.Emit(OpCodes.Ldloc, lastIndex);
-            il.Emit(OpCodes.Box, _types.Double);
-        }
     }
 }

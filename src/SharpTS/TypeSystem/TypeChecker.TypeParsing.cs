@@ -132,7 +132,7 @@ public partial class TypeChecker
             // namespace-local `type T = …` redeclarations) must not share an expansion — the
             // name alone served one namespace's T for another's. The string key also stays stable
             // across the node-first expansion below (nodes have no canonical rendering).
-            string aliasCacheKey = $"{typeName}={aliasEntry.Definition}";
+            string aliasCacheKey = TypeAliasCacheKey(typeName, aliasEntry);
             _expandedTypeAliasCache ??= new Dictionary<string, TypeInfo>(StringComparer.Ordinal);
             if (_expandedTypeAliasCache.TryGetValue(aliasCacheKey, out var cached))
             {

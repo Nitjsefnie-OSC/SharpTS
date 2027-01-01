@@ -211,6 +211,23 @@ public class StringMatchAllTests
         Assert.Equal("0\n1 false b\n", output);
     }
 
+    // Three calls, so that an iterator that stays at index 0 fails the test instead of hanging it.
+    [Theory, ModeData]
+    public void MatchAll_SpeciesRegExpWithALastIndexDescriptor_AdvancesPastAnEmptyMatch(ExecutionMode mode)
+    {
+        var output = TestHarness.Run("""
+            const matcher: any = /x*/g;
+            Object.defineProperty(matcher, "lastIndex", { value: 0, writable: true });
+            function Species(): any { return matcher; }
+            const regex: any = /x*/g;
+            regex.constructor = { [Symbol.species]: Species };
+            const iterator: any = "a".matchAll(regex);
+            console.log(iterator.next().value.index, iterator.next().value.index, iterator.next().done);
+            """, mode);
+
+        Assert.Equal("0 1 true\n", output);
+    }
+
     // An Iterator<any> receiver and an `any` receiver compile next() to different runtime helpers.
     [Theory, ModeData]
     public void MatchAll_CustomMatcher_CompletesWithoutAValue(ExecutionMode mode)

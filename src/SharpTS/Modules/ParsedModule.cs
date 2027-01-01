@@ -198,6 +198,9 @@ public class ParsedModule
     /// <summary>True for a <c>.d.ts</c>/<c>.d.mts</c>/<c>.d.cts</c> input.</summary>
     public bool IsDeclarationFile { get; set; }
 
+    /// <summary>True when a type of this file has the form <c>import("./types").Options</c>.</summary>
+    public bool HasImportTypes { get; set; }
+
     /// <summary>
     /// Whether diagnostics inside this declaration file belong to the user's root program.
     /// Dependency and library declarations remain trusted inputs; explicit roots can opt into the

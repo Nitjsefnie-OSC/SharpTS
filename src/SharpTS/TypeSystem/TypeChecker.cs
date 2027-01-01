@@ -1940,6 +1940,13 @@ public partial class TypeChecker
                 PrepareModule(module);
             foreach (var module in modules.Where(module => !module.IsDefaultLibrary && !module.IsScript))
                 PrepareModule(module);
+
+            // A global declaration file is not checked again below, and the modules that its
+            // import types name were not read yet when its turn came.
+            _checkedVarRedeclarationSymbols.Clear();
+            foreach (var module in modules.Where(module => !module.IsDefaultLibrary && module.IsScript &&
+                         module.IsDeclarationFile && module.HasImportTypes))
+                PrepareModule(module);
         }
         finally
         {
